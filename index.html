@@ -118,7 +118,10 @@ button.ghost:active{background:#f6f4ec}
 .rostercal .cell .num{font-size:14px;font-weight:400;color:#635f53;padding-left:2px;margin-bottom:3px}
 .rostercal .cell.sun .num{color:#bf3b2d}
 .rostercal .cell.sat .num{color:#4d7ba0}
-.offcal .cell{min-height:54px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+/* 格子是 button，button 預設把內容垂直置中：有「休」的數字會被擠上去、沒有的在中間，看起來歪。
+   改成一律從上面排，數字永遠在同一條線 */
+.offcal .cell{min-height:54px;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
 .offcal .cell:active{background:#f4f1e6}
 .offcal .tag.who{display:block;border-radius:999px;text-align:center;font-size:11px;font-weight:600;line-height:1.7;margin-top:3px}
 
