@@ -1193,11 +1193,11 @@ function rosterImage(){
   function tag(x, y, w, txt, bg, ink){
     g.fillStyle = bg; rr(x, y, w, TH, 9); g.fill();
     var size = 31;
-    g.textAlign = 'left';
+    g.textAlign = 'center';
     g.font = '700 ' + size + 'px ' + FONT;
     while(g.measureText(txt).width > w - 18 && size > 13){ size--; g.font = '700 ' + size + 'px ' + FONT; }
     g.fillStyle = ink;
-    g.fillText(txt, x + 10, y + TH/2 + 1);
+    g.fillText(txt, x + w/2, y + TH/2 + 1);
   }
 
   // 每週上面一條橫線，只畫在有日期的那幾格（跟 iPhone 一樣）
