@@ -1146,64 +1146,101 @@ function fitRosterNames(){
 // 把月份＋整月一覽自己畫到 canvas 上（不靠截圖套件，iPhone 上字才不會跑掉），
 // 格子比畫面上寬很多，名字一定整個放得下
 function rosterImage(){
-  var W = 1080, PAD = 44, CW = (W - PAD*2) / 7;
-  var HEAD = 170, DOWH = 58, CH = 150, PH = 46;
+  // 每一天是一個獨立的格子（外框包住），左邊每週都標「早」「晚」，
+  // 底下列每個人這個月上幾天、幾小時——看圖的人不用猜哪排是哪一班。
+  var W = 1080, PAD = 32, LBL = 40, GAP = 6;
+  var CW = (W - PAD*2 - LBL) / 7;
+  var HEAD = 150, DOWH = 54, PH = 44, CH = 44 + 2*PH + 8 + 12, RG = 8;
   var days = monthDays(curMonth), lead = days[0].dow;
   var rows = Math.ceil((lead + days.length) / 7);
-  var H = HEAD + DOWH + rows*CH + 40;
+  var pools = SHIFTS.map(function(sh){ return poolOf(sh.key); });
+  var LEGH = 30 + pools.reduce(function(n, pl){ return n + Math.max(pl.length, 1) * 46 + 50; }, 0);
+  var gridTop = HEAD + DOWH;
+  var H = gridTop + rows*(CH + RG) + LEGH + 30;
   var cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   var g = cv.getContext('2d');
   var FONT = getComputedStyle(document.body).fontFamily;
   var m = M(), p = curMonth.split('-');
+  var X0 = PAD + LBL;
+
+  function rr(x, y, w, h, r){
+    g.beginPath();
+    if(g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
+  }
 
   g.fillStyle = '#fbfaf5'; g.fillRect(0,0,W,H);
   g.textBaseline = 'middle';
   g.fillStyle = '#8a8779'; g.font = '600 24px ' + FONT; g.textAlign = 'left';
-  g.fillText('潮州健身工廠 · 巡廠排班', PAD, 58);
+  g.fillText('潮州健身工廠 · 巡廠排班', PAD, 52);
   g.fillStyle = '#2b2a25'; g.font = '700 54px ' + FONT;
-  g.fillText(p[0] + ' 年 ' + (+p[1]) + ' 月', PAD, 116);
+  g.fillText(p[0] + ' 年 ' + (+p[1]) + ' 月', PAD, 106);
 
   g.textAlign = 'center';
   g.font = '500 24px ' + FONT;
   for(var i=0;i<7;i++){
     g.fillStyle = i===0 ? '#bf3b2d' : i===6 ? '#4d7ba0' : '#635f53';
-    g.fillText('週' + DOW[i], PAD + CW*i + CW/2, HEAD + DOWH/2);
+    g.fillText('週' + DOW[i], X0 + CW*i + CW/2, HEAD + DOWH/2);
   }
-  g.fillStyle = '#e5e2d6'; g.fillRect(PAD, HEAD + DOWH - 2, W - PAD*2, 2);
 
   function pill(x, y, w, txt, bg, ink){
-    g.fillStyle = bg;
-    g.beginPath();
-    if(g.roundRect) g.roundRect(x, y, w, PH, PH/2); else g.rect(x, y, w, PH);
-    g.fill();
-    var size = 27;
+    g.fillStyle = bg; rr(x, y, w, PH, PH/2); g.fill();
+    var size = 26;
     g.font = '700 ' + size + 'px ' + FONT;
     while(g.measureText(txt).width > w - 14 && size > 14){ size--; g.font = '700 ' + size + 'px ' + FONT; }
     g.fillStyle = ink; g.textAlign = 'center';
     g.fillText(txt, x + w/2, y + PH/2 + 1);
   }
 
+  // 每週左邊的「早」「晚」
+  for(var r=0;r<rows;r++){
+    var ry = gridTop + r*(CH + RG);
+    g.font = '600 22px ' + FONT; g.fillStyle = '#9a9686'; g.textAlign = 'center';
+    SHIFTS.forEach(function(sh, j){
+      g.fillText(shiftShort(sh.key), PAD + LBL/2 - 4, ry + 44 + j*(PH + 8) + PH/2);
+    });
+  }
+
   var meet = meetingOf();
   days.forEach(function(day, k){
     var idx = lead + k, r = Math.floor(idx/7), c = idx % 7;
-    var x = PAD + CW*c, y = HEAD + DOWH + CH*r;
+    var x = X0 + CW*c + GAP/2, y = gridTop + (CH + RG)*r, w = CW - GAP;
+    g.fillStyle = '#ffffff'; rr(x, y, w, CH, 14); g.fill();
+    g.strokeStyle = '#e5e2d6'; g.lineWidth = 1.5; rr(x, y, w, CH, 14); g.stroke();
     if(day.date === meet){
-      g.fillStyle = '#fff0a3';
-      g.beginPath();
-      if(g.roundRect) g.roundRect(x + 4, y + 10, 50, 36, 8); else g.rect(x + 4, y + 10, 50, 36);
-      g.fill();
+      g.fillStyle = '#fff0a3'; rr(x + 6, y + 6, 46, 32, 8); g.fill();
     }
-    g.textAlign = 'left'; g.font = '500 28px ' + FONT;
+    g.textAlign = 'left'; g.font = '600 24px ' + FONT;
     g.fillStyle = day.date === meet ? '#8a6d00' : day.dow===0 ? '#bf3b2d' : day.dow===6 ? '#4d7ba0' : '#635f53';
-    g.fillText(String(day.d), x + 10, y + 29);
+    g.fillText(String(day.d), x + 12, y + 23);
     var a = m.assign[day.date] || {};
     SHIFTS.forEach(function(sh, j){
-      var pid = a[sh.key], py = y + 52 + j*(PH + 8);
-      if(pid) pill(x + 5, py, CW - 10, nameOf(pid), tintOf(pid), inkOf(pid));
-      else pill(x + 5, py, CW - 10, '缺人', '#f6ddd9', '#a3352a');
+      var pid = a[sh.key], py = y + 44 + j*(PH + 8);
+      if(pid) pill(x + 5, py, w - 10, nameOf(pid), tintOf(pid), inkOf(pid));
+      else pill(x + 5, py, w - 10, '缺人', '#f6ddd9', '#a3352a');
     });
-    g.fillStyle = '#eceadf'; g.fillRect(x, y + CH - 1, CW, 1);
+  });
+
+  // 底下：每個人這個月上幾天、幾小時
+  var st = computeStats();
+  var ly = gridTop + rows*(CH + RG) + 30;
+  g.fillStyle = '#e5e2d6'; g.fillRect(PAD, ly - 12, W - PAD*2, 1.5);
+  SHIFTS.forEach(function(sh, j){
+    var pl = pools[j];
+    g.textAlign = 'left'; g.font = '700 24px ' + FONT; g.fillStyle = '#2b2a25';
+    g.fillText(shiftName(sh.key), PAD, ly + 20);
+    g.font = '500 21px ' + FONT; g.fillStyle = '#8a8779';
+    var wd = timeLabel(sh.key, 1), su = timeLabel(sh.key, 0);
+    g.fillText(wd === su ? wd : '平日 ' + wd + '　週日 ' + su, PAD + 90, ly + 21);
+    ly += 50;
+    pl.forEach(function(person){
+      var s = st[person.id] || { d:0, h:0 };
+      pill(PAD, ly, 200, person.name, tintOf(person.id), inkOf(person.id));
+      g.textAlign = 'left'; g.font = '500 23px ' + FONT; g.fillStyle = '#4a473e';
+      g.fillText(s.d + ' 天　' + (Math.round(s.h*10)/10) + ' 小時', PAD + 222, ly + PH/2 + 1);
+      ly += 46;
+    });
+    ly += 4;
   });
   return cv;
 }
@@ -1922,7 +1959,7 @@ window.__patrol = {
   setMonth: function(k){ curMonth = k; },
   M: M, offOf: offOf, monthDays: monthDays, hoursFor: hoursFor,
   runSchedule: runSchedule, computeStats: computeStats, poolOf: poolOf,
-  render: renderAll, patternOf: patternOf, patternRuns: patternRuns, leadPhase: leadPhase
+  render: renderAll, rosterImage: rosterImage, patternOf: patternOf, patternRuns: patternRuns, leadPhase: leadPhase
 };
 /* ---------- 巡廠手冊 ----------
  * 內容整理自小春的備忘錄「潮州廠巡廠工作事項」（2026-09-09）和「晚班」（2026-08-07）。
