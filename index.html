@@ -1146,108 +1146,115 @@ function fitRosterNames(){
 // 把月份＋整月一覽自己畫到 canvas 上（不靠截圖套件，iPhone 上字才不會跑掉），
 // 格子比畫面上寬很多，名字一定整個放得下
 function rosterImage(){
-  // 一張完整的表格：橫線直線都拉滿，空白的日子格線也不斷；
-  // 左邊每週標「早」「晚」；底下兩欄並排列每個人上幾天、幾小時。
-  // 膠囊比格子窄一圈，留白要夠，擠在一起就會亂。
-  var W = 1080, PAD = 48, LBL = 46;
-  var X0 = PAD + LBL, GW = W - PAD - X0, CW = GW / 7;
-  var HEAD = 158, DOWH = 52, PH = 38, IN = 9, CH = 40 + PH*2 + 8 + 16;
-  var days = monthDays(curMonth), lead = days[0].dow;
+  // 照 iPhone 行事曆的月檢視畫：星期一開頭（跟週上限一樣一到日算一週）、
+  // 大大的日期數字置中、底下是靠左的小方標籤，每週之間一條橫線，沒有直線。
+  // 標籤直接寫「早 名字」，不用另外解釋哪排是哪班。
+  var W = 1080, PAD = 20, GAP = 5;
+  var CW = (W - PAD*2) / 7;
+  var HEAD = 200, DOWH = 50, TH = 40, NUMH = 74;
+  var CH = NUMH + 2*TH + 6 + 26;
+  var days = monthDays(curMonth);
+  var lead = (days[0].dow + 6) % 7;              // 星期一＝0
   var rows = Math.ceil((lead + days.length) / 7);
   var gridTop = HEAD + DOWH, gridBot = gridTop + rows*CH;
   var pools = SHIFTS.map(function(sh){ return poolOf(sh.key); });
   var maxPool = Math.max.apply(null, pools.map(function(pl){ return pl.length; }).concat([1]));
-  var LEGTOP = gridBot + 44, LEGH = 44 + maxPool*44;
+  var LEGTOP = gridBot + 40, LEGH = 50 + maxPool*48;
   var H = LEGTOP + LEGH + 40;
   var cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   var g = cv.getContext('2d');
   var FONT = getComputedStyle(document.body).fontFamily;
   var m = M(), p = curMonth.split('-');
-  var LINE = '#e7e3d6', SUB = '#9a9686', INK = '#2b2a25';
+  var LINE = '#e6e3da', SUB = '#8e8b82', INK = '#1f1e1b';
+  var DOWS = ['一','二','三','四','五','六','日'];
 
   function rr(x, y, w, h, r){
     g.beginPath();
     if(g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
   }
-  function hline(x1, x2, y, c, t){ g.fillStyle = c; g.fillRect(x1, Math.round(y), x2 - x1, t || 1); }
-  function vline(x, y1, y2, c){ g.fillStyle = c; g.fillRect(Math.round(x), y1, 1, y2 - y1); }
+  function hline(x1, x2, y, c, t){ g.fillStyle = c; g.fillRect(x1, Math.round(y), x2 - x1, t || 1.5); }
 
-  g.fillStyle = '#fbfaf5'; g.fillRect(0,0,W,H);
+  g.fillStyle = '#ffffff'; g.fillRect(0,0,W,H);
   g.textBaseline = 'middle';
   g.textAlign = 'left';
-  g.fillStyle = SUB; g.font = '600 23px ' + FONT;
-  g.fillText('潮州健身工廠 · 巡廠排班', PAD, 56);
-  g.fillStyle = INK; g.font = '700 52px ' + FONT;
-  g.fillText(p[0] + ' 年 ' + (+p[1]) + ' 月', PAD, 108);
+  g.fillStyle = SUB; g.font = '600 26px ' + FONT;
+  g.fillText(p[0] + ' 年 · 潮州健身工廠巡廠排班', PAD + 14, 70);
+  g.fillStyle = INK; g.font = '800 84px ' + FONT;
+  g.fillText((+p[1]) + '月', PAD + 10, 142);
 
-  // 星期列
-  g.textAlign = 'center'; g.font = '600 22px ' + FONT;
+  g.textAlign = 'center'; g.font = '500 25px ' + FONT;
   for(var i=0;i<7;i++){
-    g.fillStyle = i===0 ? '#bf3b2d' : i===6 ? '#4d7ba0' : '#635f53';
-    g.fillText('週' + DOW[i], X0 + CW*i + CW/2, HEAD + DOWH/2);
+    g.fillStyle = i >= 5 ? SUB : INK;
+    g.fillText(DOWS[i], PAD + CW*i + CW/2, HEAD + DOWH/2);
   }
+  hline(0, W, gridTop - 1, '#d8d5cc', 2);
 
-  // 格線：整張表拉滿
-  hline(PAD, W - PAD, gridTop, '#d9d4c3', 2);
-  for(var r=1;r<=rows;r++) hline(PAD, W - PAD, gridTop + r*CH, LINE);
-  for(var c=1;c<7;c++) vline(X0 + CW*c, gridTop, gridBot, LINE);
-
-  function pill(x, y, w, txt, bg, ink){
-    g.fillStyle = bg; rr(x, y, w, PH, PH/2); g.fill();
-    var size = 22;
+  function tag(x, y, w, head, txt, bg, ink){
+    g.fillStyle = bg; rr(x, y, w, TH, 8); g.fill();
+    var size = 24;
+    g.textAlign = 'left';
+    g.font = '500 ' + (size - 3) + 'px ' + FONT;
+    var hw = g.measureText(head).width + 6;
     g.font = '700 ' + size + 'px ' + FONT;
-    while(g.measureText(txt).width > w - 14 && size > 13){ size--; g.font = '700 ' + size + 'px ' + FONT; }
-    g.fillStyle = ink; g.textAlign = 'center';
-    g.fillText(txt, x + w/2, y + PH/2 + 1);
+    while(hw + g.measureText(txt).width > w - 16 && size > 13){
+      size--; g.font = '500 ' + (size - 3) + 'px ' + FONT; hw = g.measureText(head).width + 6; g.font = '700 ' + size + 'px ' + FONT;
+    }
+    g.fillStyle = ink; g.globalAlpha = 0.6;
+    g.font = '500 ' + (size - 3) + 'px ' + FONT;
+    g.fillText(head, x + 9, y + TH/2 + 1);
+    g.globalAlpha = 1;
+    g.font = '700 ' + size + 'px ' + FONT;
+    g.fillText(txt, x + 9 + hw, y + TH/2 + 1);
   }
-  function pillY(rowTop, j){ return rowTop + 40 + j*(PH + 8); }
 
-  // 每週左邊的「早」「晚」
-  g.font = '600 20px ' + FONT; g.fillStyle = SUB; g.textAlign = 'left';
-  for(r=0;r<rows;r++){
-    SHIFTS.forEach(function(sh, j){
-      g.fillText(shiftShort(sh.key), PAD + 2, pillY(gridTop + r*CH, j) + PH/2 + 1);
-    });
+  // 每週上面一條橫線，只畫在有日期的那幾格（跟 iPhone 一樣）
+  for(var r=1;r<rows;r++){
+    var first = Math.max(r*7 - lead, 0), last = Math.min(r*7 + 6 - lead, days.length - 1);
+    var c1 = (lead + first) % 7, c2 = (lead + last) % 7;
+    hline(PAD + CW*c1, r === rows - 1 ? PAD + CW*(c2 + 1) : W, gridTop + r*CH, LINE);
   }
 
   var meet = meetingOf();
   days.forEach(function(day, k){
     var idx = lead + k, rw = Math.floor(idx/7), cl = idx % 7;
-    var x = X0 + CW*cl, y = gridTop + CH*rw;
-    if(day.date === meet){ g.fillStyle = '#fff0a3'; rr(x + IN - 4, y + 7, 42, 28, 7); g.fill(); }
-    g.textAlign = 'left'; g.font = '600 21px ' + FONT;
-    g.fillStyle = day.date === meet ? '#8a6d00' : day.dow===0 ? '#bf3b2d' : day.dow===6 ? '#4d7ba0' : '#635f53';
-    g.fillText(String(day.d), x + IN + 2, y + 21);
+    var x = PAD + CW*cl, y = gridTop + CH*rw;
+    var weekend = day.dow === 0 || day.dow === 6;
+    if(day.date === meet){
+      g.fillStyle = '#ffe27a'; g.beginPath(); g.arc(x + CW/2, y + 40, 29, 0, Math.PI*2); g.fill();
+    }
+    g.textAlign = 'center'; g.font = '700 40px ' + FONT;
+    g.fillStyle = weekend ? SUB : INK;
+    g.fillText(String(day.d), x + CW/2, y + 41);
     var a = m.assign[day.date] || {};
     SHIFTS.forEach(function(sh, j){
-      var pid = a[sh.key], py = pillY(y, j);
-      if(pid) pill(x + IN, py, CW - IN*2, nameOf(pid), tintOf(pid), inkOf(pid));
-      else pill(x + IN, py, CW - IN*2, '缺人', '#f6ddd9', '#a3352a');
+      var pid = a[sh.key], ty = y + NUMH + j*(TH + 6);
+      if(pid) tag(x + GAP/2, ty, CW - GAP, shiftShort(sh.key), nameOf(pid), tintOf(pid), inkOf(pid));
+      else tag(x + GAP/2, ty, CW - GAP, shiftShort(sh.key), '缺人', '#f6ddd9', '#a3352a');
     });
   });
 
   // 底下兩欄：每個人這個月上幾天、幾小時
   var st = computeStats();
-  var colW = (W - PAD*2 - 40) / 2;
+  hline(0, W, LEGTOP - 20, '#d8d5cc', 2);
+  var colW = (W - PAD*2 - 28 - 40) / 2;
   SHIFTS.forEach(function(sh, j){
-    var lx = PAD + j*(colW + 40), ly = LEGTOP;
-    g.textAlign = 'left'; g.font = '700 23px ' + FONT; g.fillStyle = INK;
-    g.fillText(shiftName(sh.key), lx, ly + 12);
+    var lx = PAD + 14 + j*(colW + 40), ly = LEGTOP;
+    g.textAlign = 'left'; g.font = '700 25px ' + FONT; g.fillStyle = INK;
+    g.fillText(shiftName(sh.key), lx, ly + 16);
     var tw = g.measureText(shiftName(sh.key)).width;
     var wd = timeLabel(sh.key, 1), su = timeLabel(sh.key, 0);
-    g.font = '500 19px ' + FONT; g.fillStyle = SUB;
-    g.fillText(wd === su ? wd : wd + '（週日 ' + su + '）', lx + tw + 14, ly + 13);
-    hline(lx, lx + colW, ly + 34, LINE);
-    ly += 44;
+    g.font = '500 20px ' + FONT; g.fillStyle = SUB;
+    g.fillText(wd === su ? wd : wd + '（週日 ' + su + '）', lx + tw + 14, ly + 17);
+    ly += 46;
     pools[j].forEach(function(person){
       var s = st[person.id] || { d:0, h:0 };
-      g.fillStyle = tintOf(person.id); rr(lx, ly + 9, 26, 26, 13); g.fill();
-      g.textAlign = 'left'; g.font = '600 22px ' + FONT; g.fillStyle = INK;
-      g.fillText(person.name, lx + 38, ly + 23);
-      g.textAlign = 'right'; g.font = '500 21px ' + FONT; g.fillStyle = '#635f53';
-      g.fillText(s.d + ' 天 · ' + (Math.round(s.h*10)/10) + ' 小時', lx + colW, ly + 23);
-      ly += 44;
+      g.fillStyle = tintOf(person.id); rr(lx, ly + 8, 30, 30, 8); g.fill();
+      g.textAlign = 'left'; g.font = '600 24px ' + FONT; g.fillStyle = INK;
+      g.fillText(person.name, lx + 44, ly + 24);
+      g.textAlign = 'right'; g.font = '500 22px ' + FONT; g.fillStyle = '#5c5a53';
+      g.fillText(s.d + ' 天 · ' + (Math.round(s.h*10)/10) + ' 小時', lx + colW, ly + 24);
+      ly += 48;
     });
   });
   return cv;
