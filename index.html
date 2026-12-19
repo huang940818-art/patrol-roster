@@ -1148,7 +1148,7 @@ function fitRosterNames(){
 function rosterImage(){
   // 照 iPhone 行事曆的月檢視畫：星期一開頭（跟週上限一樣一到日算一週）、
   // 大大的日期數字置中、底下是靠左的小方標籤，每週之間一條橫線，沒有直線。
-  // 標籤直接寫「早 名字」，不用另外解釋哪排是哪班。
+  // 標籤只寫名字：上面那格是早班、下面是晚班，她說看上下就知道，不要再標「早」「晚」。
   var W = 1080, PAD = 20, GAP = 5;
   var CW = (W - PAD*2) / 7;
   var HEAD = 200, DOWH = 50, TH = 40, NUMH = 74;
@@ -1190,22 +1190,14 @@ function rosterImage(){
   }
   hline(0, W, gridTop - 1, '#d8d5cc', 2);
 
-  function tag(x, y, w, head, txt, bg, ink){
+  function tag(x, y, w, txt, bg, ink){
     g.fillStyle = bg; rr(x, y, w, TH, 8); g.fill();
     var size = 24;
     g.textAlign = 'left';
-    g.font = '500 ' + (size - 3) + 'px ' + FONT;
-    var hw = g.measureText(head).width + 6;
     g.font = '700 ' + size + 'px ' + FONT;
-    while(hw + g.measureText(txt).width > w - 16 && size > 13){
-      size--; g.font = '500 ' + (size - 3) + 'px ' + FONT; hw = g.measureText(head).width + 6; g.font = '700 ' + size + 'px ' + FONT;
-    }
-    g.fillStyle = ink; g.globalAlpha = 0.6;
-    g.font = '500 ' + (size - 3) + 'px ' + FONT;
-    g.fillText(head, x + 9, y + TH/2 + 1);
-    g.globalAlpha = 1;
-    g.font = '700 ' + size + 'px ' + FONT;
-    g.fillText(txt, x + 9 + hw, y + TH/2 + 1);
+    while(g.measureText(txt).width > w - 18 && size > 13){ size--; g.font = '700 ' + size + 'px ' + FONT; }
+    g.fillStyle = ink;
+    g.fillText(txt, x + 10, y + TH/2 + 1);
   }
 
   // 每週上面一條橫線，只畫在有日期的那幾格（跟 iPhone 一樣）
@@ -1229,8 +1221,8 @@ function rosterImage(){
     var a = m.assign[day.date] || {};
     SHIFTS.forEach(function(sh, j){
       var pid = a[sh.key], ty = y + NUMH + j*(TH + 6);
-      if(pid) tag(x + GAP/2, ty, CW - GAP, shiftShort(sh.key), nameOf(pid), tintOf(pid), inkOf(pid));
-      else tag(x + GAP/2, ty, CW - GAP, shiftShort(sh.key), '缺人', '#f6ddd9', '#a3352a');
+      if(pid) tag(x + GAP/2, ty, CW - GAP, nameOf(pid), tintOf(pid), inkOf(pid));
+      else tag(x + GAP/2, ty, CW - GAP, '缺人', '#f6ddd9', '#a3352a');
     });
   });
 
