@@ -127,7 +127,38 @@ button.ghost:active{background:#f6f4ec}
 .offcal .cell .num{text-align:center;padding-left:0}
 .offcal .tag.who{display:block;border-radius:999px;text-align:center;font-size:11px;font-weight:600;line-height:1.7;margin-top:3px}
 
-.cell.roster{cursor:default}
+.cell.roster{cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
+.cell.roster:active{background:#f4f1e6}
+/* 手動改過的那格：日期底下一條細黃線，跟逐日的黑框同一個意思 */
+.cell.roster.edited .num{box-shadow:inset 0 -2px 0 var(--brand)}
+
+/* ---- 點日期跳出來的改班面板 ---- */
+.sheetbg{position:fixed;inset:0;background:rgba(23,22,15,.38);z-index:40;opacity:0;pointer-events:none;transition:opacity .18s}
+.sheetbg.show{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:#fbfaf5;border-radius:20px 20px 0 0;
+  padding:10px 18px calc(18px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;
+  transform:translateY(105%);transition:transform .22s ease;box-shadow:0 -6px 24px rgba(20,18,5,.14);max-height:86vh;overflow:auto}
+.sheet.show{transform:none}
+.sheet .grab{width:38px;height:4px;border-radius:2px;background:#dcd9cd;margin:0 auto 12px}
+.sheet .shead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+.sheet .shead b{font-size:19px;font-weight:700}
+.sheet .shead b .sun{color:#bf3b2d}.sheet .shead b .sat{color:#4d7ba0}
+.sheet .shead button{border:0;background:none;font-family:inherit;font-size:14px;color:var(--sub);padding:6px 2px;cursor:pointer}
+.sheet .sblock{margin-top:14px}
+.sheet .slabel{font-size:12.5px;color:var(--sub);margin-bottom:7px;display:flex;justify-content:space-between}
+.sheet .slabel .lk{color:var(--ink);font-weight:600}
+.sheet .pick{display:flex;flex-wrap:wrap;gap:7px}
+.sheet .pick button{font-family:inherit;border:1.5px solid transparent;border-radius:12px;padding:8px 13px;font-size:14.5px;font-weight:600;cursor:pointer;line-height:1.25;text-align:center;min-width:64px}
+.sheet .pick button small{display:block;font-size:10.5px;font-weight:500;opacity:.85}
+.sheet .pick button.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.sheet .pick button.none{background:#fff;color:var(--sub);border-color:var(--line)}
+.sheet .pick button.none.on{color:var(--ink)}
+.sheet .pick button.bad small{color:#a3352a;opacity:1}
+.sheet .sub2{font-size:11.5px;color:var(--sub);margin:10px 0 6px}
+.sheet .sacts{display:flex;gap:8px;margin-top:18px}
+.sheet .sacts button{flex:1;font-family:inherit;font-size:14px;font-weight:600;padding:11px 8px;border-radius:12px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.sheet .sacts button.dark{background:var(--black);color:var(--brand);border-color:var(--black)}
+.sheet .sacts button:disabled{opacity:.4;cursor:default}
 .rostercal .cell .num.meetday{display:inline-block;background:#fff0a3;color:#8a6d00;font-weight:700;border-radius:6px;padding:0 5px;margin-left:-3px}
 .meetrow{display:flex;gap:8px;align-items:center}
 .meetrow select{flex:1;font-family:inherit;font-size:14px;padding:9px 8px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
@@ -394,7 +425,7 @@ mark{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px}
       <button class="ghost" id="unlockAll">解除全部鎖定</button>
       <button class="ghost" id="clearRoster">清空班表</button>
     </div>
-    <p class="hint">自己改過的格子會被鎖住（外框變黑），再按自動排班也不會被動到。</p>
+    <p class="hint">自己改過的格子會被鎖住（月曆日期底下黃線、逐日外框變黑），再按自動排班也不會被動到。</p>
   </div>
 
   <div class="card">
@@ -488,6 +519,8 @@ mark{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px}
 </main>
 
 <div class="toast" id="toast"></div>
+<div class="sheetbg" id="sheetBg"></div>
+<div class="sheet" id="daySheet" role="dialog" aria-modal="true"></div>
 
 <script>
 (function(){
@@ -855,8 +888,10 @@ function solvePool(sk, days, seed){
     var lock = m.locks[dt + '|' + sk];
     if(lock && personById(lock)){ avail[dt] = [lock]; continue; }
     var a = [];
+    // 手動把人調去另一個班（早晚對調、跨班支援）時，那天不能再把他排回這個班
+    var elsewhere = SHIFTS.map(function(o){ return o.key === sk ? null : m.locks[dt + '|' + o.key]; });
     for(j=0;j<pool.length;j++){
-      if(offOf(pool[j].id).indexOf(dt) === -1) a.push(pool[j].id);
+      if(offOf(pool[j].id).indexOf(dt) === -1 && elsewhere.indexOf(pool[j].id) === -1) a.push(pool[j].id);
     }
     avail[dt] = a;
     if(a.length === 0) problems.push(dt);
@@ -1101,7 +1136,10 @@ function renderRosterCal(){
   var days = calShell(cal, true);
   var m = M();
   days.forEach(function(day){
-    var cell = el('div','cell roster' + (day.dow===0?' sun':day.dow===6?' sat':''));
+    var edited = SHIFTS.some(function(s){ return m.locks[day.date + '|' + s.key]; });
+    var cell = el('button','cell roster' + (day.dow===0?' sun':day.dow===6?' sat':'') + (edited?' edited':''));
+    cell.type = 'button';
+    cell.onclick = function(){ openDaySheet(day); };
     cell.appendChild(el('div', day.date === meetingOf() ? 'num meetday' : 'num', String(day.d)));
     var a = m.assign[day.date] || {};
     SHIFTS.forEach(function(s){
@@ -1315,6 +1353,12 @@ function renderRosterRows(){
       poolOf(s.key).forEach(function(p){
         var o = el('option', null, p.name); o.value = p.id; sel.appendChild(o);
       });
+      var others = DB.people.filter(function(p){ return p.shift !== s.key; });
+      if(others.length){
+        var og = document.createElement('optgroup'); og.label = '跨班支援';
+        others.forEach(function(p){ var o = el('option', null, p.name); o.value = p.id; og.appendChild(o); });
+        sel.appendChild(og);
+      }
       var cur = (m.assign[day.date] || {})[s.key] || '';
       sel.value = cur;
       var lockKey = day.date + '|' + s.key;
@@ -1324,13 +1368,7 @@ function renderRosterRows(){
 
       sel.onchange = function(){
         if(!m.assign[day.date]) m.assign[day.date] = {};
-        if(sel.value){
-          m.assign[day.date][s.key] = sel.value;
-          m.locks[lockKey] = sel.value;
-        } else {
-          m.assign[day.date][s.key] = null;
-          delete m.locks[lockKey];
-        }
+        setSlot(day.date, s.key, sel.value || null);
         save(); renderAll();
       };
       wrap.appendChild(sel);
@@ -1859,6 +1897,134 @@ $('meetDay').onchange = function(){
   if(this.value) m.meeting = this.value; else delete m.meeting;
   save(); renderAll();
 };
+
+/* ---------- 點日期改班 ---------- */
+// 把某天某班換成某人並鎖住。那個人如果當天本來在另一班，就兩班對調，
+// 不然會變成同一個人一天上兩班、另一班卻空著。
+function setSlot(dt, sk, pid){
+  var m = M();
+  if(!m.assign[dt]) m.assign[dt] = {};
+  var a = m.assign[dt], old = a[sk] || null;
+  if(!pid){ a[sk] = null; delete m.locks[dt + '|' + sk]; return; }
+  SHIFTS.forEach(function(o){
+    if(o.key === sk || a[o.key] !== pid) return;
+    a[o.key] = old;
+    if(old) m.locks[dt + '|' + o.key] = old; else delete m.locks[dt + '|' + o.key];
+  });
+  a[sk] = pid;
+  m.locks[dt + '|' + sk] = pid;
+}
+// 那一週（一到日）除了這天以外他已經上幾天，跨月的也算
+function weekDaysOf(pid, dt){
+  var wk = mondayOf(dt), n = 0;
+  for(var i=0;i<7;i++){
+    var d = addDays(wk, i);
+    if(d === dt) continue;
+    var mm = DB.months[d.slice(0,7)], a = mm && mm.assign && mm.assign[d];
+    if(a && SHIFTS.some(function(sh){ return a[sh.key] === pid; })) n++;
+  }
+  return n;
+}
+var sheetDay = null;
+function closeDaySheet(){
+  sheetDay = null;
+  $('daySheet').classList.remove('show'); $('sheetBg').classList.remove('show');
+}
+function openDaySheet(day){
+  sheetDay = day;
+  renderDaySheet();
+  $('sheetBg').classList.add('show');
+  // 先畫好再滑上來，不然第一次打開沒有動畫
+  requestAnimationFrame(function(){ $('daySheet').classList.add('show'); });
+}
+function renderDaySheet(){
+  var day = sheetDay; if(!day) return;
+  var box = $('daySheet'), m = M();
+  var a = m.assign[day.date] || {};
+  box.innerHTML = '';
+  box.appendChild(el('div','grab'));
+  var head = el('div','shead');
+  var t = el('b');
+  t.appendChild(document.createTextNode(fmtDate(day.date) + ' '));
+  t.appendChild(el('span', day.dow===0?'sun':day.dow===6?'sat':null, '週' + DOW[day.dow]));
+  if(day.date === meetingOf()) t.appendChild(document.createTextNode('　開會日'));
+  head.appendChild(t);
+  var x = el('button', null, '完成'); x.type = 'button'; x.onclick = closeDaySheet;
+  head.appendChild(x);
+  box.appendChild(head);
+
+  SHIFTS.forEach(function(s){
+    var blk = el('div','sblock');
+    var lab = el('div','slabel');
+    lab.appendChild(el('span', null, shiftName(s.key) + '　' + timeLabel(s.key, day.dow) + '　' + hoursFor(s.key, day.dow) + ' 小時'));
+    if(m.locks[day.date + '|' + s.key]) lab.appendChild(el('span','lk','手動'));
+    blk.appendChild(lab);
+
+    function chip(p, wrap){
+      var b = el('button'); b.type = 'button';
+      b.appendChild(document.createTextNode(p.name));
+      var notes = [];
+      var otherKey = SHIFTS.filter(function(o){ return o.key !== s.key && a[o.key] === p.id; })[0];
+      if(otherKey && a[s.key] !== p.id) notes.push('會對調');
+      if(offOf(p.id).indexOf(day.date) !== -1) notes.push('勾休');
+      var wd = weekDaysOf(p.id, day.date) + 1;
+      if(a[s.key] !== p.id && !otherKey && wd > WEEK_CAP) notes.push('這週第 ' + wd + ' 天');
+      if(notes.length) b.appendChild(el('small', null, notes.join('・')));
+      if(notes.some(function(n){ return n === '勾休' || n.indexOf('這週') === 0; })) b.className = 'bad';
+      b.style.background = tintOf(p.id); b.style.color = inkOf(p.id);
+      if(a[s.key] === p.id) b.classList.add('on');
+      b.onclick = function(){
+        if(a[s.key] === p.id) return;
+        setSlot(day.date, s.key, p.id);
+        save(); renderAll(); renderDaySheet();
+        toast(otherKey ? '早晚對調了' : shiftName(s.key) + '換成 ' + p.name);
+      };
+      wrap.appendChild(b);
+    }
+    var row = el('div','pick');
+    poolOf(s.key).forEach(function(p){ chip(p, row); });
+    var nb = el('button','none' + (a[s.key] ? '' : ' on'), '空著'); nb.type = 'button';
+    nb.onclick = function(){ setSlot(day.date, s.key, null); save(); renderAll(); renderDaySheet(); };
+    row.appendChild(nb);
+    blk.appendChild(row);
+
+    var others = DB.people.filter(function(p){ return p.shift !== s.key; });
+    if(others.length){
+      blk.appendChild(el('div','sub2','跨班支援'));
+      var row2 = el('div','pick');
+      others.forEach(function(p){ chip(p, row2); });
+      blk.appendChild(row2);
+    }
+    box.appendChild(blk);
+  });
+
+  var acts = el('div','sacts');
+  var sw = el('button','dark','早晚對調'); sw.type = 'button';
+  var k0 = SHIFTS[0].key, k1 = SHIFTS[1].key;
+  sw.textContent = shiftShort(k0) + shiftShort(k1) + '對調';
+  sw.disabled = !a[k0] && !a[k1];
+  sw.onclick = function(){
+    var p0 = a[k0] || null, p1 = a[k1] || null;
+    if(!m.assign[day.date]) m.assign[day.date] = {};
+    m.assign[day.date][k0] = p1; m.assign[day.date][k1] = p0;
+    [[k0,p1],[k1,p0]].forEach(function(q){
+      if(q[1]) m.locks[day.date + '|' + q[0]] = q[1]; else delete m.locks[day.date + '|' + q[0]];
+    });
+    save(); renderAll(); renderDaySheet(); toast(shiftShort(k0) + shiftShort(k1) + '對調了');
+  };
+  acts.appendChild(sw);
+  var locked = SHIFTS.some(function(s){ return m.locks[day.date + '|' + s.key]; });
+  var ul = el('button', null, '還給自動排'); ul.type = 'button';
+  ul.disabled = !locked;
+  ul.onclick = function(){
+    SHIFTS.forEach(function(s){ delete m.locks[day.date + '|' + s.key]; });
+    save(); renderAll(); renderDaySheet(); toast('這天解鎖了，下次自動排班會重排');
+  };
+  acts.appendChild(ul);
+  box.appendChild(acts);
+}
+$('sheetBg').onclick = closeDaySheet;
+if(document.addEventListener) document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && sheetDay) closeDaySheet(); });
 
 function renderAll(){
   renderHeader();
