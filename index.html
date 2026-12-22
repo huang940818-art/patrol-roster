@@ -176,6 +176,19 @@ button.ghost:active{background:#f6f4ec}
   .rostercal{padding:6px 1px 10px}
   .rostercal .cell{padding:5px 2px 8px}
 }
+.autorow{padding:0 10px 12px}
+.autorow .primary{width:100%}
+.minor{display:flex;justify-content:center;gap:4px;flex-wrap:wrap;margin-top:10px}
+.minor button{border:0;background:none;font-family:inherit;font-size:13px;color:var(--sub);padding:8px 10px;cursor:pointer;border-radius:8px}
+.minor button:active{background:#f4f1e6}
+details.fold summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+details.fold summary::-webkit-details-marker{display:none}
+details.fold summary h2{margin:0}
+details.fold summary::after{content:'';width:8px;height:8px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:rotate(45deg);margin:-4px 4px 0 0;transition:transform .2s}
+details.fold[open] summary::after{transform:rotate(-135deg);margin-top:4px}
+details.fold[open] summary{margin-bottom:12px}
+.sheet .meetbtn{width:100%;margin-top:14px;font-family:inherit;font-size:14px;font-weight:600;padding:11px 8px;border-radius:12px;cursor:pointer;border:1px dashed #d9c46a;background:#fffbea;color:#8a6d00}
+.sheet .meetbtn.on{border-style:solid;background:#fff0a3}
 .h2row{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .h2row h2{margin:0}
 .snapbtn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:6px 14px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
@@ -281,6 +294,7 @@ pre.out{white-space:pre-wrap;word-break:break-all;background:#fbfaf5;border:1px 
   pointer-events:none;transition:opacity .2s;box-shadow:0 4px 16px rgba(20,18,5,.25);
 }
 .toast.show{opacity:1}
+body.sheeton .toast{bottom:auto;top:calc(20px + env(safe-area-inset-top))}
 /* ---- 巡廠手冊 ---- */
 body.guide .monthbar{display:none}
 .tipcard{background:var(--black);color:#e9e6d6;border:0;position:relative;overflow:hidden}
@@ -416,38 +430,25 @@ mark{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px}
 
 <section id="tab-roster">
   <div id="rosterWarn"></div>
-  <div class="card">
-    <div class="btnrow">
-      <button class="primary" id="autoBtn">自動排班</button>
-      <button class="ghost" id="reshuffle">換一種排法</button>
-    </div>
-    <div class="btnrow" style="margin-top:8px">
-      <button class="ghost" id="unlockAll">解除全部鎖定</button>
-      <button class="ghost" id="clearRoster">清空班表</button>
-    </div>
-    <p class="hint">自己改過的格子會被鎖住（月曆日期底下黃線、逐日外框變黑），再按自動排班也不會被動到。</p>
-  </div>
-
-  <div class="card">
-    <h2>每月會議</h2>
-    <div class="meetrow">
-      <select id="meetDay"></select>
-    </div>
-    <p class="hint" id="meetHint" style="margin:8px 0 0"></p>
-  </div>
 
   <div class="card wide">
-    <div class="h2row"><h2>整月一覽</h2><button class="snapbtn" id="snapBtn">存成圖片</button></div>
-    <p class="hint" id="rosterLegend" style="margin:0 0 10px"></p>
+    <div class="h2row"><h2 id="rosterTitle">班表</h2><button class="snapbtn" id="snapBtn">存成圖片</button></div>
+    <div class="autorow"><button class="primary" id="autoBtn">自動排班</button></div>
     <div class="cal rostercal" id="rosterCal"></div>
+    <div class="minor">
+      <button id="rerun">重新排班</button>
+      <button id="reshuffle">換一種排法</button>
+      <button id="unlockAll">解除全部鎖定</button>
+      <button id="clearRoster">清空班表</button>
+    </div>
   </div>
 
-  <div class="card">
-    <h2>逐日（可以直接改）</h2>
+  <details class="card fold">
+    <summary><h2>逐日清單</h2></summary>
     <div class="rowhead" id="rosterHead"></div>
     <div class="rows" id="rosterRows"></div>
     <p class="hint" id="shiftLegend"></p>
-  </div>
+  </details>
 
   <div class="card">
     <h2>丟出去</h2>
@@ -1130,11 +1131,14 @@ function renderOff(){
 }
 
 function renderRosterCal(){
-  $('rosterLegend').textContent = '空的那格代表沒人能上。' + (meetingOf() ? '黃底的日期是開會日。' : '');
-
   var cal = $('rosterCal');
   var days = calShell(cal, true);
   var m = M();
+  var planned = days.some(function(d){ var a = m.assign[d.date]; return a && SHIFTS.some(function(s){ return a[s.key]; }); });
+  $('rosterTitle').textContent = (+curMonth.split('-')[1]) + ' 月班表';
+  // 排好之後大黃鈕收起來，免得手滑整月重排；要重排去下面的小字
+  var autoRow = $('autoBtn').parentNode; if(autoRow) autoRow.hidden = planned;
+  $('rerun').hidden = !planned;
   days.forEach(function(day){
     var edited = SHIFTS.some(function(s){ return m.locks[day.date + '|' + s.key]; });
     var cell = el('button','cell roster' + (day.dow===0?' sun':day.dow===6?' sat':'') + (edited?' edited':''));
@@ -1153,6 +1157,10 @@ function renderRosterCal(){
         line.style.background = tintOf(pid);
         line.style.color = inkOf(pid);
         line.title = shiftName(s.key) + ' ' + nameOf(pid);
+      } else if(!planned){
+        line.className = 'tag who';
+        line.textContent = '\u00a0';
+        line.style.background = '#f4f2ea';
       } else {
         line.className = 'tag miss';
         line.textContent = '缺人';
@@ -1187,18 +1195,19 @@ function rosterImage(){
   // 照 iPhone 行事曆的月檢視畫：星期一開頭（跟週上限一樣一到日算一週）、
   // 大大的日期數字置中、底下是靠左的小方標籤，每週之間一條橫線，沒有直線。
   // 標籤只寫名字：上面那格是早班、下面是晚班，她說看上下就知道，不要再標「早」「晚」。
-  var W = 1080, PAD = 20, GAP = 5;
+  // 12/22 她說太方：標籤改成全圓膠囊、左右留白，整張放進圓角卡片，週日紅週六藍
+  var W = 1080, M0 = 36, PAD = M0 + 18, GAP = 10;
   var CW = (W - PAD*2) / 7;
-  var HEAD = 200, DOWH = 50, TH = 48, NUMH = 74;
-  var CH = NUMH + 2*TH + 6 + 26;
+  var HEAD = 230, DOWH = 56, TH = 46, NUMH = 72, TGAP = 8;
+  var CH = NUMH + 2*TH + TGAP + 30;
   var days = monthDays(curMonth);
   var lead = (days[0].dow + 6) % 7;              // 星期一＝0
   var rows = Math.ceil((lead + days.length) / 7);
   var gridTop = HEAD + DOWH, gridBot = gridTop + rows*CH;
   var pools = SHIFTS.map(function(sh){ return poolOf(sh.key); });
   var maxPool = Math.max.apply(null, pools.map(function(pl){ return pl.length; }).concat([1]));
-  var LEGTOP = gridBot + 40, LEGH = 50 + maxPool*48;
-  var H = LEGTOP + LEGH + 40;
+  var LEGTOP = gridBot + 56, LEGH = 50 + maxPool*48;
+  var H = LEGTOP + LEGH + 50 + M0;
   var cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   var g = cv.getContext('2d');
@@ -1213,27 +1222,29 @@ function rosterImage(){
   }
   function hline(x1, x2, y, c, t){ g.fillStyle = c; g.fillRect(x1, Math.round(y), x2 - x1, t || 1.5); }
 
-  g.fillStyle = '#ffffff'; g.fillRect(0,0,W,H);
+  var SUNC = '#bf3b2d', SATC = '#4d7ba0';
+  g.fillStyle = '#f2f1ec'; g.fillRect(0,0,W,H);
+  g.fillStyle = '#ffffff'; rr(M0, M0, W - M0*2, H - M0*2, 44); g.fill();
   g.textBaseline = 'middle';
   g.textAlign = 'left';
   g.fillStyle = SUB; g.font = '600 26px ' + FONT;
-  g.fillText(p[0] + ' 年 · 潮州健身工廠巡廠排班', PAD + 14, 70);
+  g.fillText(p[0] + ' 年 · 潮州健身工廠巡廠排班', PAD + 14, M0 + 72);
   g.fillStyle = INK; g.font = '800 84px ' + FONT;
-  g.fillText((+p[1]) + '月', PAD + 10, 142);
+  g.fillText((+p[1]) + '月', PAD + 8, M0 + 146);
 
-  g.textAlign = 'center'; g.font = '500 25px ' + FONT;
+  g.textAlign = 'center'; g.font = '600 25px ' + FONT;
   for(var i=0;i<7;i++){
-    g.fillStyle = i >= 5 ? SUB : INK;
+    g.fillStyle = i === 6 ? SUNC : i === 5 ? SATC : SUB;
     g.fillText(DOWS[i], PAD + CW*i + CW/2, HEAD + DOWH/2);
   }
-  hline(0, W, gridTop - 1, '#d8d5cc', 2);
+  hline(PAD, W - PAD, gridTop - 1, LINE, 2);
 
   function tag(x, y, w, txt, bg, ink){
-    g.fillStyle = bg; rr(x, y, w, TH, 9); g.fill();
-    var size = 31;
+    g.fillStyle = bg; rr(x, y, w, TH, TH/2); g.fill();
+    var size = 28;
     g.textAlign = 'center';
     g.font = '700 ' + size + 'px ' + FONT;
-    while(g.measureText(txt).width > w - 18 && size > 13){ size--; g.font = '700 ' + size + 'px ' + FONT; }
+    while(g.measureText(txt).width > w - 22 && size > 13){ size--; g.font = '700 ' + size + 'px ' + FONT; }
     g.fillStyle = ink;
     g.fillText(txt, x + w/2, y + TH/2 + 1);
   }
@@ -1242,7 +1253,7 @@ function rosterImage(){
   for(var r=1;r<rows;r++){
     var first = Math.max(r*7 - lead, 0), last = Math.min(r*7 + 6 - lead, days.length - 1);
     var c1 = (lead + first) % 7, c2 = (lead + last) % 7;
-    hline(PAD + CW*c1, r === rows - 1 ? PAD + CW*(c2 + 1) : W, gridTop + r*CH, LINE);
+    hline(PAD + CW*c1 + 6, r === rows - 1 ? PAD + CW*(c2 + 1) - 6 : W - PAD - 6, gridTop + r*CH, LINE);
   }
 
   var meet = meetingOf();
@@ -1253,12 +1264,12 @@ function rosterImage(){
     if(day.date === meet){
       g.fillStyle = '#ffe27a'; g.beginPath(); g.arc(x + CW/2, y + 40, 29, 0, Math.PI*2); g.fill();
     }
-    g.textAlign = 'center'; g.font = '700 40px ' + FONT;
-    g.fillStyle = weekend ? SUB : INK;
+    g.textAlign = 'center'; g.font = '700 38px ' + FONT;
+    g.fillStyle = day.dow === 0 ? SUNC : day.dow === 6 ? SATC : INK;
     g.fillText(String(day.d), x + CW/2, y + 41);
     var a = m.assign[day.date] || {};
     SHIFTS.forEach(function(sh, j){
-      var pid = a[sh.key], ty = y + NUMH + j*(TH + 6);
+      var pid = a[sh.key], ty = y + NUMH + j*(TH + TGAP);
       if(pid) tag(x + GAP/2, ty, CW - GAP, nameOf(pid), tintOf(pid), inkOf(pid));
       else tag(x + GAP/2, ty, CW - GAP, '缺人', '#f6ddd9', '#a3352a');
     });
@@ -1266,7 +1277,7 @@ function rosterImage(){
 
   // 底下兩欄：每個人這個月上幾天、幾小時
   var st = computeStats();
-  hline(0, W, LEGTOP - 20, '#d8d5cc', 2);
+  hline(PAD, W - PAD, LEGTOP - 28, LINE, 2);
   var colW = (W - PAD*2 - 28 - 40) / 2;
   SHIFTS.forEach(function(sh, j){
     var lx = PAD + 14 + j*(colW + 40), ly = LEGTOP;
@@ -1279,7 +1290,7 @@ function rosterImage(){
     ly += 46;
     pools[j].forEach(function(person){
       var s = st[person.id] || { d:0, h:0 };
-      g.fillStyle = tintOf(person.id); rr(lx, ly + 8, 30, 30, 8); g.fill();
+      g.fillStyle = tintOf(person.id); g.beginPath(); g.arc(lx + 15, ly + 23, 14, 0, Math.PI*2); g.fill();
       g.textAlign = 'left'; g.font = '600 24px ' + FONT; g.fillStyle = INK;
       g.fillText(person.name, lx + 44, ly + 24);
       g.textAlign = 'right'; g.font = '500 22px ' + FONT; g.fillStyle = '#5c5a53';
@@ -1880,24 +1891,6 @@ function renderSettings(){
 
 /* ---------- 總渲染 ---------- */
 var lastReport = null;
-function renderMeeting(){
-  var sel = $('meetDay'), cur = meetingOf();
-  sel.innerHTML = '';
-  var none = el('option', null, '還沒選開會日'); none.value = ''; sel.appendChild(none);
-  monthDays(curMonth).forEach(function(day){
-    var o = el('option', null, (+curMonth.split('-')[1]) + '/' + day.d + '（' + DOW[day.dow] + '）');
-    o.value = day.date;
-    if(day.date === cur) o.selected = true;
-    sel.appendChild(o);
-  });
-  $('meetHint').textContent = cur ? '全員 ' + MEETING_H + ' 小時，已算進統計的時數。' : '選了才會算進時數。';
-}
-$('meetDay').onchange = function(){
-  var m = M();
-  if(this.value) m.meeting = this.value; else delete m.meeting;
-  save(); renderAll();
-};
-
 /* ---------- 點日期改班 ---------- */
 // 把某天某班換成某人並鎖住。那個人如果當天本來在另一班，就兩班對調，
 // 不然會變成同一個人一天上兩班、另一班卻空著。
@@ -1929,11 +1922,13 @@ var sheetDay = null;
 function closeDaySheet(){
   sheetDay = null;
   $('daySheet').classList.remove('show'); $('sheetBg').classList.remove('show');
+  document.body.classList.remove('sheeton');
 }
 function openDaySheet(day){
   sheetDay = day;
   renderDaySheet();
   $('sheetBg').classList.add('show');
+  document.body.classList.add('sheeton');
   // 先畫好再滑上來，不然第一次打開沒有動畫
   requestAnimationFrame(function(){ $('daySheet').classList.add('show'); });
 }
@@ -2013,6 +2008,14 @@ function renderDaySheet(){
     save(); renderAll(); renderDaySheet(); toast(shiftShort(k0) + shiftShort(k1) + '對調了');
   };
   acts.appendChild(sw);
+  var isMeet = day.date === meetingOf();
+  var mb = el('button', 'meetbtn' + (isMeet ? ' on' : ''), isMeet ? '取消開會日' : '設成開會日（全員 +' + MEETING_H + ' 小時）');
+  mb.type = 'button';
+  mb.onclick = function(){
+    if(isMeet) delete m.meeting; else m.meeting = day.date;
+    save(); renderAll(); renderDaySheet();
+    toast(isMeet ? '取消開會日' : fmtDate(day.date) + ' 設成開會日');
+  };
   var locked = SHIFTS.some(function(s){ return m.locks[day.date + '|' + s.key]; });
   var ul = el('button', null, '還給自動排'); ul.type = 'button';
   ul.disabled = !locked;
@@ -2022,13 +2025,13 @@ function renderDaySheet(){
   };
   acts.appendChild(ul);
   box.appendChild(acts);
+  box.appendChild(mb);
 }
 $('sheetBg').onclick = closeDaySheet;
 if(document.addEventListener) document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && sheetDay) closeDaySheet(); });
 
 function renderAll(){
   renderHeader();
-  renderMeeting();
   renderOff();
   renderWarnings(lastReport);
   renderRosterCal();
@@ -2074,6 +2077,7 @@ $('autoBtn').onclick = function(){
   renderAll();
   toast('排好了');
 };
+$('rerun').onclick = function(){ $('autoBtn').onclick(); };
 $('reshuffle').onclick = function(){
   lastReport = runSchedule(true);
   renderAll();
