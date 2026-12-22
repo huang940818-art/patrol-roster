@@ -181,6 +181,11 @@ button.ghost:active{background:#f6f4ec}
 .minor{display:flex;justify-content:center;gap:4px;flex-wrap:wrap;margin-top:10px}
 .minor button{border:0;background:none;font-family:inherit;font-size:13px;color:var(--sub);padding:8px 10px;cursor:pointer;border-radius:8px}
 .minor button:active{background:#f4f1e6}
+details.fold6 summary{list-style:none;cursor:pointer;font-weight:700;color:#544009;display:flex;justify-content:space-between;align-items:center}
+details.fold6 summary::-webkit-details-marker{display:none}
+details.fold6 summary::after{content:'';width:7px;height:7px;border-right:2px solid #a5760f;border-bottom:2px solid #a5760f;transform:rotate(45deg);margin:-3px 2px 0 8px;transition:transform .2s;flex:none}
+details.fold6[open] summary::after{transform:rotate(-135deg);margin-top:3px}
+details.fold6[open] summary{margin-bottom:4px}
 details.fold summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
 details.fold summary::-webkit-details-marker{display:none}
 details.fold summary h2{margin:0}
@@ -429,8 +434,6 @@ mark{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px}
 </section>
 
 <section id="tab-roster">
-  <div id="rosterWarn"></div>
-
   <div class="card wide">
     <div class="h2row"><h2 id="rosterTitle">班表</h2><button class="snapbtn" id="snapBtn">存成圖片</button></div>
     <div class="autorow"><button class="primary" id="autoBtn">自動排班</button></div>
@@ -442,6 +445,8 @@ mark{background:#fff0a3;color:inherit;border-radius:3px;padding:0 1px}
       <button id="clearRoster">清空班表</button>
     </div>
   </div>
+
+  <div id="rosterWarn"></div>
 
   <details class="card fold">
     <summary><h2>逐日清單</h2></summary>
@@ -1476,8 +1481,8 @@ function renderWarnings(report){
       });
     });
     if(!lines.length) return;
-    var w6 = el('div','warn');
-    w6.appendChild(el('b', null, shiftName(sh.key) + '有幾段沒照上 ' + pat.on + ' 休 ' + pat.off));
+    var w6 = el('details','warn fold6');
+    w6.appendChild(el('summary', null, shiftName(sh.key) + '有 ' + lines.length + ' 段沒照上 ' + pat.on + ' 休 ' + pat.off));
     var ul6 = el('ul');
     lines.forEach(function(t){ ul6.appendChild(el('li', null, t)); });
     w6.appendChild(ul6);
